@@ -1,43 +1,53 @@
-const express = require('express');
-let books = require("./booksdb.js");
-let isValid = require("./auth_users.js").isValid;
-let users = require("./auth_users.js").users;
-const public_users = express.Router();
+const router = require('express').Router();
+const books = require('./booksdb');
+const {users} = require('./auth_users');
 
-
-public_users.post("/register", (req,res) => {
-  //Write your code here
-  return res.status(300).json({message: "Yet to be implemented"});
+router.post('/register', (req, res) => {
+  const {username, password} = req.body;
+  if (typeof username !== 'string' || !username.trim() || username === '__proto__' ||
+      typeof password !== 'string' || !password) return res.sendStatus(400);
+  if (users.has(username)) return res.status(409).json({message: 'Username taken'});
+  users.set(username, password);
+  res.status(201).json({message: 'User successfully registered'});
 });
 
-// Get the book list available in the shop
-public_users.get('/',function (req, res) {
-  //Write your code here
-  return res.status(300).json({message: "Yet to be implemented"});
+router.get('/', (req, res) => res.json(books));
+router.get('/isbn/:isbn', (req, res) => {
+  const book = books[req.params.isbn];
+  if (!book?.reviews) return res.sendStatus(404);
+  res.json(book);
+});
+for (const field of ['author', 'title']) {
+  router.get('/' + field + '/:value', (req, res) => {
+    const value = req.params.value.toLowerCase();
+    res.json(Object.fromEntries(Object.entries(books).filter(
+      ([isbn, book]) => book[field].toLowerCase() === value
+    )));
+  });
+}
+router.get('/review/:isbn', (req, res) => {
+  const reviews = books[req.params.isbn]?.reviews;
+  if (!reviews) return res.sendStatus(404);
+  res.json(reviews);
 });
 
-// Get book details based on ISBN
-public_users.get('/isbn/:isbn',function (req, res) {
-  //Write your code here
-  return res.status(300).json({message: "Yet to be implemented"});
- });
-  
-// Get book details based on author
-public_users.get('/author/:author',function (req, res) {
-  //Write your code here
-  return res.status(300).json({message: "Yet to be implemented"});
-});
+module.exports.general = router;
 
-// Get all books based on title
-public_users.get('/title/:title',function (req, res) {
-  //Write your code here
-  return res.status(300).json({message: "Yet to be implemented"});
-});
-
-//  Get book review
-public_users.get('/review/:isbn',function (req, res) {
-  //Write your code here
-  return res.status(300).json({message: "Yet to be implemented"});
-});
-
-module.exports.general = public_users;
+if (require.main === module) {
+  const axios = require('axios');
+  const url = 'http://127.0.0.1:5000';
+  async function getAllBooks() {
+    return (await axios.get(url + '/')).data;
+  }
+  function getBooksByISBN(isbn) {
+    return axios.get(url + '/isbn/' + encodeURIComponent(isbn)).then(r => r.data);
+  }
+  function getBooksByAuthor(author) {
+    return axios.get(url + '/author/' + encodeURIComponent(author)).then(r => r.data);
+  }
+  function getBooksByTitle(title) {
+    return axios.get(url + '/title/' + encodeURIComponent(title)).then(r => r.data);
+  }
+  Promise.all([getAllBooks(), getBooksByISBN(1), getBooksByAuthor('Unknown'),
+    getBooksByTitle('Things Fall Apart')]).then(console.log).catch(console.error);
+}
